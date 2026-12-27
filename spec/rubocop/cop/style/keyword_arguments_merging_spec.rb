@@ -162,4 +162,32 @@ RSpec.describe RuboCop::Cop::Style::KeywordArgumentsMerging, :config do
 
     expect_no_corrections
   end
+
+  it 'registers an offense and corrects when a positional hash contains a double splat' do
+    expect_offense(<<~RUBY)
+      foo({ **payload }, **defaults.merge(overrides))
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^ Provide additional arguments directly rather than using `merge`.
+    RUBY
+
+    expect_correction(<<~RUBY)
+      foo({ **payload }, **defaults, **overrides)
+    RUBY
+  end
+
+  it 'registers an offense and corrects when a positional hash contains key-value pairs and a double splat' do
+    expect_offense(<<~RUBY)
+      foo({ id: 1, **payload }, **defaults.merge(overrides))
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^ Provide additional arguments directly rather than using `merge`.
+    RUBY
+
+    expect_correction(<<~RUBY)
+      foo({ id: 1, **payload }, **defaults, **overrides)
+    RUBY
+  end
+
+  it 'does not register an offense when `merge` is used in a positional hash' do
+    expect_no_offenses(<<~RUBY)
+      foo({ **payload.merge(extra) }, **defaults)
+    RUBY
+  end
 end

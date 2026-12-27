@@ -1,0 +1,82 @@
+name: CI kwargs-merging
+
+on:
+  push:
+    branches:
+      - ci/kwargs-merging
+
+permissions:
+  contents: read
+
+jobs:
+  verify-fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+
+      - name: Run cop spec (Parser)
+        env:
+          STRICT_WARNINGS: 1
+        run: bundle exec rspec spec/rubocop/cop/style/keyword_arguments_merging_spec.rb
+
+      - name: Run cop spec (Prism)
+        env:
+          PARSER_ENGINE: parser_prism
+          STRICT_WARNINGS: 1
+        run: bundle exec rspec spec/rubocop/cop/style/keyword_arguments_merging_spec.rb
+
+      - name: Run Style cop specs
+        env:
+          STRICT_WARNINGS: 1
+        run: bundle exec rspec spec/rubocop/cop/style/
+
+      - name: Run changelog task spec
+        env:
+          STRICT_WARNINGS: 1
+        run: bundle exec rspec spec/tasks/changelog_spec.rb
+
+      - name: Run rubocop on changed files and internal_investigation
+        run: |
+          bundle exec rubocop lib/rubocop/cop/style/keyword_arguments_merging.rb spec/rubocop/cop/style/keyword_arguments_merging_spec.rb
+          bundle exec rake internal_investigation
+
+      - name: Run documentation_syntax_check
+        run: bundle exec rake documentation_syntax_check
+
+      - name: Run project_spec (check changelog placeholder expectations)
+        continue-on-error: true
+        run: bundle exec rspec spec/project_spec.rb
+
+      - name: CLI autocorrect demo after fix
+        run: |
+          cat <<'RUBY' > /tmp/sample_after.rb
+          # frozen_string_literal: true
+
+          def deliver(payload, **options)
+            [payload, options]
+          end
+
+          payload = { body: 'hello' }
+          defaults = { timeout: 5 }
+          overrides = { retries: 2 }
+          p deliver({ **payload }, **defaults.merge(overrides))
+          RUBY
+          echo "=== BEFORE RUBOCOP ==="
+          cat /tmp/sample_after.rb
+          ruby /tmp/sample_after.rb
+          set +e
+          bundle exec rubocop -a --only Style/KeywordArgumentsMerging /tmp/sample_after.rb
+          rc1=$?
+          echo "cli_autocorrect_exit_code=$rc1"
+          echo "=== AFTER RUBOCOP (AFTER FIX) ==="
+          cat /tmp/sample_after.rb
+          ruby /tmp/sample_after.rb
+          bundle exec rubocop --only Style/KeywordArgumentsMerging /tmp/sample_after.rb
+          rc2=$?
+          echo "cli_recheck_exit_code=$rc2"
+          test "$rc1" -eq 0 && test "$rc2" -eq 0

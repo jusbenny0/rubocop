@@ -1,0 +1,34 @@
+name: CI kwargs-merging-wrong-splat
+
+on:
+  push:
+    branches:
+      - ci/kwargs-merging-wrong-splat
+
+permissions:
+  contents: read
+
+jobs:
+  rake-default:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+      - name: Check requiring libraries successfully
+        run: ruby -I lib -r bundler/setup -r rubocop -e 'exit 0'
+      - name: Run bundle exec rake (default)
+        env:
+          STRICT_WARNINGS: 1
+        run: bundle exec rake
+
+  codespell:
+    name: Check spelling of all files with codespell
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: codespell-project/actions-codespell@v2

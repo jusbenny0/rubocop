@@ -1,0 +1,49 @@
+name: CI kwargs-merging (before fix)
+
+on:
+  push:
+    branches:
+      - ci/kwargs-merging-no-fix
+
+permissions:
+  contents: read
+
+jobs:
+  verify-before-fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+
+      - name: Run cop spec without fix
+        run: bundle exec rspec spec/rubocop/cop/style/keyword_arguments_merging_spec.rb
+
+      - name: CLI autocorrect demo before fix
+        if: always()
+        run: |
+          cat <<'RUBY' > /tmp/sample_before.rb
+          # frozen_string_literal: true
+
+          def deliver(payload, **options)
+            [payload, options]
+          end
+
+          payload = { body: 'hello' }
+          defaults = { timeout: 5 }
+          overrides = { retries: 2 }
+          p deliver({ **payload }, **defaults.merge(overrides))
+          RUBY
+          echo "=== BEFORE RUBOCOP ==="
+          cat /tmp/sample_before.rb
+          ruby /tmp/sample_before.rb
+          set +e
+          bundle exec rubocop -a --only Style/KeywordArgumentsMerging /tmp/sample_before.rb
+          rc=$?
+          echo "cli_exit_code=$rc"
+          echo "=== AFTER RUBOCOP (BEFORE FIX) ==="
+          cat /tmp/sample_before.rb
+          ruby /tmp/sample_before.rb
